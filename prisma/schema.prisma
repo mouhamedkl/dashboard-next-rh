@@ -1,0 +1,250 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ma/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User roles for role-based access control
+enum Role {
+  ADMIN
+  HR_MANAGER
+  EMPLOYEE
+}
+
+// Leave status workflow
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// Leave types
+enum LeaveType {
+  ANNUAL
+  SICK
+  PERSONAL
+  MATERNITY
+  PATERNITY
+  UNPAID
+}
+
+// Attendance status
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+}
+
+// User model with role-based access
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      Role     @default(EMPLOYEE)
+  profilePicture String?
+  phone     String?
+  address   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  employee  Employee?
+  leaves    Leave[]
+  attendances Attendance[]
+  salarySlips SalarySlip[]
+}
+
+// Employee model with HR details
+model Employee {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  employeeId    String   @unique  // Company ID like EMP001
+  firstName     String
+  lastName      String
+  dateOfBirth   DateTime?
+  gender        String?
+  maritalStatus String?
+  position      String
+  department    String
+  team          String?
+  joinDate      DateTime
+  salary        Float
+  baseSalary    Float
+  employmentType String  // Full-time, Part-time, Contract
+  manager       String?  // Manager's employee ID
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department_rel Department? @relation(fields: [department], references: [id])
+  team_rel      Team?    @relation(fields: [team], references: [id])
+  leaves        Leave[]
+  attendances   Attendance[]
+  salarySlips   SalarySlip[]
+  bonuses       Bonus[]
+  deductions    Deduction[]
+}
+
+// Department model
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  manager     String?  // Employee ID of department manager
+  budget      Float?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  employees   Employee[]
+  teams       Team[]
+}
+
+// Team model
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  departmentId String
+  lead        String?  // Employee ID
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  department  Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  employees   Employee[]
+
+  @@unique([name, departmentId])
+}
+
+// Attendance tracking
+model Attendance {
+  id          String   @id @default(cuid())
+  employeeId  String
+  userId      String
+  date        DateTime
+  status      AttendanceStatus
+  checkInTime DateTime?
+  checkOutTime DateTime?
+  hoursWorked Float?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+}
+
+// Leave management
+model Leave {
+  id          String   @id @default(cuid())
+  employeeId  String
+  userId      String
+  type        LeaveType
+  startDate   DateTime
+  endDate     DateTime
+  days        Int      // Number of days requested
+  reason      String?
+  status      LeaveStatus @default(PENDING)
+  approvedBy  String?  // User ID of approver
+  approvalDate DateTime?
+  comments    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Salary slip
+model SalarySlip {
+  id          String   @id @default(cuid())
+  employeeId  String
+  userId      String
+  month       Int      // 1-12
+  year        Int
+  baseSalary  Float
+  grossSalary Float
+  netSalary   Float
+  deductions  Float
+  bonuses     Float
+  status      String   @default("GENERATED") // GENERATED, SENT, PAID
+  generatedAt DateTime @default(now())
+  paidAt      DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, month, year])
+}
+
+// Bonus model
+model Bonus {
+  id          String   @id @default(cuid())
+  employeeId  String
+  amount      Float
+  reason      String
+  month       Int
+  year        Int
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, month, year])
+}
+
+// Deduction model
+model Deduction {
+  id          String   @id @default(cuid())
+  employeeId  String
+  amount      Float
+  reason      String
+  month       Int
+  year        Int
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, month, year])
+}
+
+// Company settings
+model CompanySettings {
+  id          String   @id @default(cuid())
+  companyName String
+  companyEmail String?
+  companyPhone String?
+  address     String?
+  city        String?
+  state       String?
+  country     String?
+  zipCode     String?
+  logo        String?
+  taxId       String?
+  updatedAt   DateTime @updatedAt
+}
